@@ -1,11 +1,24 @@
+import base64
+import hashlib
+import hmac
+import json
 import unittest
 
 from stable_cursor import CursorCodec, CursorError
 
 
 class CursorCodecTests(unittest.TestCase):
+    _secret = b"k" * 32
+
     def setUp(self):
-        self.codec = CursorCodec(b"k" * 32)
+        self.codec = CursorCodec(self._secret)
+
+    def _signed_token(self, payload):
+        raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        body = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+        digest = hmac.new(self._secret, body.encode("ascii"), hashlib.sha256).digest()
+        signature = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+        return f"{body}.{signature}"
 
     def test_round_trip_preserves_order_tuple_and_scope(self):
         token = self.codec.encode(
@@ -28,6 +41,20 @@ class CursorCodecTests(unittest.TestCase):
         cursor = self.codec.decode(token, scope="orders:tenant=7", now=1050)
         self.assertEqual(cursor.snapshot, 9000)
         self.assertIs(type(cursor.snapshot), int)
+
+    def test_version_must_be_an_integer_not_a_boolean_or_float(self):
+        for version in (True, 1.0, "1"):
+            with self.subTest(version=version):
+                token = self._signed_token({
+                    "v": version,
+                    "scope": "orders",
+                    "after": [1],
+                    "snapshot": None,
+                    "iat": 1000,
+                    "exp": 1030,
+                })
+                with self.assertRaisesRegex(CursorError, "unsupported cursor version"):
+                    self.codec.decode(token, scope="orders", now=1001)
 
     def test_string_position_must_be_wrapped_as_one_sort_key(self):
         with self.assertRaisesRegex(ValueError, "non-empty position"):

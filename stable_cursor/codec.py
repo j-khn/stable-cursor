@@ -94,7 +94,7 @@ class CursorCodec:
             payload = json.loads(self._b64decode(body))
         except (binascii.Error, ValueError, UnicodeDecodeError) as error:
             raise CursorError("cursor payload is invalid") from error
-        if not isinstance(payload, dict) or payload.get("v") != 1:
+        if not isinstance(payload, dict) or type(payload.get("v")) is not int or payload["v"] != 1:
             raise CursorError("unsupported cursor version")
         if payload.get("scope") != scope:
             raise CursorError("cursor does not match this query")
