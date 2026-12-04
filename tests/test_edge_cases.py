@@ -90,6 +90,26 @@ class CursorCodecTests(unittest.TestCase):
                 scope="orders", after=["x" * 7000], now=1000, ttl_seconds=30
             )
 
+    def test_decode_rejects_signed_payloads_with_invalid_positions(self):
+        # A valid signature only proves the token came from this key; the
+        # decoder must still reject positions that cannot be bound to SQL.
+        base = {"v": 1, "scope": "orders", "snapshot": None, "iat": 1000, "exp": 1030}
+        for name, after in {
+            "nested list": [[1]],
+            "object": [{"id": 1}],
+            "empty position": [],
+            "nan": [float("nan")],
+            "infinity": [float("inf")],
+        }.items():
+            with self.subTest(position=name):
+                token = self._signed_token({**base, "after": after})
+                with self.assertRaises(CursorError):
+                    self.codec.decode(token, scope="orders", now=1001)
+
+    def test_decode_rejects_oversized_token_before_parsing(self):
+        with self.assertRaisesRegex(CursorError, "cursor is too large"):
+            self.codec.decode("a" * 8193, scope="orders", now=1001)
+
 
 if __name__ == "__main__":
     unittest.main()
