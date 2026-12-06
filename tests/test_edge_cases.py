@@ -106,6 +106,21 @@ class CursorCodecTests(unittest.TestCase):
                 with self.assertRaises(CursorError):
                     self.codec.decode(token, scope="orders", now=1001)
 
+    def test_decode_rejects_signed_payloads_with_invalid_snapshots(self):
+        # Snapshots are bound into later SQL predicates, so a validly signed
+        # token must still be rejected when the snapshot is not a string or int.
+        base = {"v": 1, "scope": "orders", "after": [1], "iat": 1000, "exp": 1030}
+        for name, snapshot in {
+            "float": 1.5,
+            "boolean": True,
+            "list": [1],
+            "object": {"id": 1},
+        }.items():
+            with self.subTest(snapshot=name):
+                token = self._signed_token({**base, "snapshot": snapshot})
+                with self.assertRaisesRegex(CursorError, "snapshot must be a string or integer"):
+                    self.codec.decode(token, scope="orders", now=1001)
+
     def test_decode_rejects_oversized_token_before_parsing(self):
         with self.assertRaisesRegex(CursorError, "cursor is too large"):
             self.codec.decode("a" * 8193, scope="orders", now=1001)
