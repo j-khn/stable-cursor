@@ -125,6 +125,27 @@ class CursorCodecTests(unittest.TestCase):
         with self.assertRaisesRegex(CursorError, "cursor is too large"):
             self.codec.decode("a" * 8193, scope="orders", now=1001)
 
+    def test_expiry_window_accepts_issue_instant_and_rejects_expiry_instant(self):
+        token = self.codec.encode(scope="orders", after=[1], now=1000, ttl_seconds=30)
+        self.assertEqual(self.codec.decode(token, scope="orders", now=1000).expires_at, 1030)
+        self.codec.decode(token, scope="orders", now=1029)
+        with self.assertRaisesRegex(CursorError, "expired or was issued in the future"):
+            self.codec.decode(token, scope="orders", now=1030)
+
+    def test_token_issued_after_current_time_is_rejected(self):
+        token = self.codec.encode(scope="orders", after=[1], now=1000, ttl_seconds=30)
+        with self.assertRaisesRegex(CursorError, "expired or was issued in the future"):
+            self.codec.decode(token, scope="orders", now=999)
+
+    def test_decode_requires_integer_clock_and_string_token(self):
+        token = self.codec.encode(scope="orders", after=[1], now=1000, ttl_seconds=30)
+        for now in (True, 1000.0, "1000"):
+            with self.subTest(now=now):
+                with self.assertRaisesRegex(CursorError, "integer current time"):
+                    self.codec.decode(token, scope="orders", now=now)
+        with self.assertRaisesRegex(CursorError, "integer current time"):
+            self.codec.decode(b"not-a-string", scope="orders", now=1000)
+
 
 if __name__ == "__main__":
     unittest.main()
