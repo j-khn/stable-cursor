@@ -106,6 +106,21 @@ class CursorCodecTests(unittest.TestCase):
                 with self.assertRaises(CursorError):
                     self.codec.decode(token, scope="orders", now=1001)
 
+    def test_decode_rejects_deeply_nested_signed_payload_as_cursor_error(self):
+        # Nesting fits the 8,192-character token limit, but json's recursion
+        # limit is about 1,000 levels on Python 3.10 and 3.11. Hand-built JSON
+        # avoids json.dumps hitting the same limit inside the test itself.
+        depth = 2000
+        nested = "[" * depth + "]" * depth
+        raw = '{"after":' + nested + ',"exp":1030,"iat":1000,"scope":"orders","snapshot":null,"v":1}'
+        body = base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
+        digest = hmac.new(self._secret, body.encode("ascii"), hashlib.sha256).digest()
+        signature = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+        token = f"{body}.{signature}"
+        self.assertLessEqual(len(token), 8192)
+        with self.assertRaises(CursorError):
+            self.codec.decode(token, scope="orders", now=1001)
+
     def test_decode_rejects_signed_payloads_with_invalid_snapshots(self):
         # Snapshots are bound into later SQL predicates, so a validly signed
         # token must still be rejected when the snapshot is not a string or int.

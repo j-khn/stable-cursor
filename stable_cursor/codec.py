@@ -92,7 +92,8 @@ class CursorCodec:
 
         try:
             payload = json.loads(self._b64decode(body))
-        except (binascii.Error, ValueError, UnicodeDecodeError) as error:
+        except (binascii.Error, ValueError, UnicodeDecodeError, RecursionError) as error:
+            # RecursionError: json's nesting limit varies by Python version.
             raise CursorError("cursor payload is invalid") from error
         if not isinstance(payload, dict) or type(payload.get("v")) is not int or payload["v"] != 1:
             raise CursorError("unsupported cursor version")
