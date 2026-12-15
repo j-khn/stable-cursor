@@ -78,6 +78,8 @@ class CursorCodec:
     def decode(self, token: str, *, scope: str, now: int) -> Cursor:
         if not isinstance(token, str) or type(now) is not int:
             raise CursorError("cursor and integer current time are required")
+        if not isinstance(scope, str) or not scope:
+            raise CursorError("scope must be a non-empty string")
         if len(token) > _MAX_TOKEN_LENGTH:
             raise CursorError("cursor is too large")
         parts = token.split(".")
@@ -97,7 +99,10 @@ class CursorCodec:
             raise CursorError("cursor payload is invalid") from error
         if not isinstance(payload, dict) or type(payload.get("v")) is not int or payload["v"] != 1:
             raise CursorError("unsupported cursor version")
-        if payload.get("scope") != scope:
+        payload_scope = payload.get("scope")
+        if not isinstance(payload_scope, str) or not payload_scope:
+            raise CursorError("cursor scope is invalid")
+        if payload_scope != scope:
             raise CursorError("cursor does not match this query")
 
         issued_at = payload.get("iat")

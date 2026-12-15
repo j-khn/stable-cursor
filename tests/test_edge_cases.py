@@ -74,6 +74,21 @@ class CursorCodecTests(unittest.TestCase):
         with self.assertRaises(CursorError):
             self.codec.decode(token, scope="orders:tenant=7", now=110)
 
+    def test_decode_requires_a_non_empty_string_scope(self):
+        token = self.codec.encode(scope="orders", after=[1], now=1000, ttl_seconds=30)
+        for scope in ("", None, 1, True):
+            with self.subTest(scope=scope):
+                with self.assertRaisesRegex(CursorError, "scope must be a non-empty string"):
+                    self.codec.decode(token, scope=scope, now=1001)
+
+    def test_decode_rejects_signed_payloads_with_invalid_scopes(self):
+        base = {"v": 1, "after": [1], "snapshot": None, "iat": 1000, "exp": 1030}
+        for scope in ("", None, 1, True):
+            with self.subTest(scope=scope):
+                token = self._signed_token({**base, "scope": scope})
+                with self.assertRaisesRegex(CursorError, "cursor scope is invalid"):
+                    self.codec.decode(token, scope="orders", now=1001)
+
     def test_invalid_secret_ttl_and_position_are_rejected(self):
         with self.assertRaises(ValueError):
             CursorCodec(b"short")
