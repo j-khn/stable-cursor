@@ -151,6 +151,34 @@ class CursorCodecTests(unittest.TestCase):
                 with self.assertRaisesRegex(CursorError, "snapshot must be a string or integer"):
                     self.codec.decode(token, scope="orders", now=1001)
 
+    def test_decode_rejects_signed_payloads_with_non_integer_timestamps(self):
+        # Expiry decides whether a validly signed cursor is still honored, so
+        # booleans, floats, strings, and missing clock fields must fail closed.
+        base = {"v": 1, "scope": "orders", "after": [1], "snapshot": None}
+        for name, timestamps in {
+            "boolean issued_at": {"iat": True, "exp": 1030},
+            "float issued_at": {"iat": 1000.0, "exp": 1030},
+            "string expires_at": {"iat": 1000, "exp": "1030"},
+            "missing expires_at": {"iat": 1000},
+        }.items():
+            with self.subTest(timestamps=name):
+                token = self._signed_token({**base, **timestamps})
+                with self.assertRaisesRegex(CursorError, "cursor timestamps are invalid"):
+                    self.codec.decode(token, scope="orders", now=1001)
+
+    def test_decode_rejects_signed_payloads_with_non_list_positions(self):
+        base = {"v": 1, "scope": "orders", "snapshot": None, "iat": 1000, "exp": 1030}
+        for name, after in {
+            "null": None,
+            "scalar": 5,
+            "string": "abc",
+            "object": {"id": 1},
+        }.items():
+            with self.subTest(position=name):
+                token = self._signed_token({**base, "after": after})
+                with self.assertRaisesRegex(CursorError, "cursor position is invalid"):
+                    self.codec.decode(token, scope="orders", now=1001)
+
     def test_decode_rejects_oversized_token_before_parsing(self):
         with self.assertRaisesRegex(CursorError, "cursor is too large"):
             self.codec.decode("a" * 8193, scope="orders", now=1001)
