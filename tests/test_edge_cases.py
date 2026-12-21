@@ -99,6 +99,13 @@ class CursorCodecTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.codec.encode(scope="x", after=[1], snapshot=True, now=1, ttl_seconds=5)
 
+    def test_encode_rejects_non_scalar_positions_that_decode_would_reject(self):
+        # Without this check, encode would mint tokens that decode() then refuses.
+        for name, after in {"nested list": [[1]], "object": [{"id": 1}]}.items():
+            with self.subTest(position=name):
+                with self.assertRaisesRegex(ValueError, "JSON scalar"):
+                    self.codec.encode(scope="orders", after=after, now=1000, ttl_seconds=30)
+
     def test_encode_rejects_token_that_decode_would_reject_for_size(self):
         with self.assertRaisesRegex(ValueError, "cursor is too large"):
             self.codec.encode(
